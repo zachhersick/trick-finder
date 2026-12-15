@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trickfinder"
+version = "0.1.0"
+description = "Real-time freeski trick recognition from video"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.26",
+  "opencv-python-headless>=4.9",
+  "onnxruntime>=1.17",
+  "rtmlib>=0.0.13",
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.29",
+  "python-multipart>=0.0.9",
+]
+
+[project.optional-dependencies]
+train = ["torch>=2.2", "onnx>=1.15"]
+ingest = ["yt-dlp>=2024.1.1", "imageio-ffmpeg>=0.4"]
+transcribe = ["faster-whisper>=1.0"]
+studio = ["scikit-learn>=1.3", "pandas>=2.0"]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[project.scripts]
+trickfinder = "trickfinder.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["backend"]
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]

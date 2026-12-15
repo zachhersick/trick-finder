@@ -1,0 +1,5 @@
+# Videos the system must never use (no caching, analysis, serving, clips, labels or training).
+# Files and their records are left untouched. One entry per line:
+#   a video id, or sha256:<hex> = a content fingerprint (also catches re-uploads and renamed copies).
+07b1cb423829   # svancer_steamboat_2021.mp4 - third-party footage, no rights (user, 2026-12-13)
+sha256:91743be6c04c99811e61d6059a4ecc39507a523257eff61385e1f8a2908680ad   # same file's content: blocks any re-upload (second copy aa92b56e4249 found 22:18)

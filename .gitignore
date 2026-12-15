@@ -1,0 +1,22 @@
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+
+# Node
+web/node_modules/
+web/dist/
+
+# Data and weights never go in git: footage carries its own license, see AGENTS.md
+data/
+models/*
+!models/.gitkeep
+
+.DS_Store
+
+# Licensed training datasets (studio): footage stays local, never committed
+datasets/
+
+# TypeScript build info
+web/tsconfig.tsbuildinfo
