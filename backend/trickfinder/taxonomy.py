@@ -227,6 +227,51 @@ def parse_call(text: str) -> TrickComponents | None:
     ).normalized()
 
 
+_LABEL_FILLER = {"a", "an", "with", "and", "the", "grab", "spin", "to", "of"}
+
+
+def check_label(text: str, given: set[str] | frozenset = frozenset()) -> list[str]:
+    """What `parse_call` would silently get wrong about a written label.
+
+    `parse_call` is lenient on purpose (it reads speech), so it drops words it
+    doesn't know and fills gaps with defaults: "nosebutter 540" comes back as a
+    540 air, "double 1080" as a cork, "cork 450" as spin 0, "crotch grab" loses
+    the grab. For training labels that is wrong, so this lists every such case.
+    An empty list means the label maps cleanly onto the taxonomy.
+
+    `given`: component columns set explicitly elsewhere (e.g. a manifest's
+    `axis` column), so assumptions about them aren't reported.
+    """
+    s = text.lower()
+    for pat, rep in _PHRASES:
+        s = re.sub(pat, rep, s)
+    tokens = re.findall(r"[a-z]+|\d+", s)
+    problems: list[str] = []
+    unknown = [t for t in tokens if not t.isdigit() and t not in _LABEL_FILLER
+               and t not in ("switch", "switchland", "left", "right")
+               and t not in _MULT_WORDS and t not in _AXIS_WORDS and t not in _GRAB_WORDS
+               and t not in _SPIN_WORDS]
+    if unknown:
+        problems.append(f"words the taxonomy can't represent: {' '.join(dict.fromkeys(unknown))}")
+    bad_nums = [t for t in tokens if t.isdigit() and t not in _SPIN_WORDS]
+    if bad_nums:
+        problems.append(f"not a spin the taxonomy knows (multiples of 180 up to 1980): {', '.join(bad_nums)}")
+    spins = {_SPIN_WORDS[t] for t in tokens if t in _SPIN_WORDS}
+    if len(spins) > 1:
+        problems.append(f"more than one spin: {sorted(spins)}")
+    grabs = list(dict.fromkeys(_GRAB_WORDS[t] for t in tokens if t in _GRAB_WORDS))
+    if len(grabs) > 1:
+        problems.append(f"more than one grab ({', '.join(grabs)}); only one can be stored")
+    has_axis = any(t in _AXIS_WORDS for t in tokens)
+    if any(t in _MULT_WORDS for t in tokens) and not has_axis and "axis" not in given:
+        problems.append("axis not stated; it would be assumed " + ("cork" if spins else "backflip"))
+    if "flip" in tokens and "axis" not in given:
+        problems.append("'flip' would be read as a backflip")
+    if not problems and parse_call(text) is None:
+        problems.append("names no trick")
+    return problems
+
+
 # Words that may sit inside a spoken call without ending it ("cork seven with a
 # mute grab"), and words that introduce one ("I'm gonna do a nine").
 _PAIRS = {

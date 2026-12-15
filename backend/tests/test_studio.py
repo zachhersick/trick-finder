@@ -90,3 +90,19 @@ def test_full_pipeline(project):
     c = generate(parse_call("seven"), seed=999, fps=30)
     assert pred.predict(c.kp, c.fps, (c.air_start, c.air_end), cam=c.cam).name
     assert res["installed"] is False
+
+
+def test_manifest_rejects_labels_the_taxonomy_cant_represent():
+    from trickfinder.studio.manifest import load_manifest
+    pr = init_project("labelcheck", source="synthetic test")
+    (pr.root / "manifest.csv").write_text(
+        "clip,trick,video,axis\n"
+        "a.npz,switch bio 900 japan,g1,\n"
+        "b.npz,nosebutter 540,g1,\n"
+        "c.npz,double 1080,g1,\n"
+        "d.npz,double 1080,g1,cork\n", encoding="utf-8")
+    rows = {r.path.name: r for r in load_manifest(pr)}
+    assert rows["a.npz"].problems == [] and rows["a.npz"].label == "Switch Bio 9 Japan"
+    assert rows["b.npz"].problems and "nosebutter" in rows["b.npz"].problems[0]
+    assert rows["c.npz"].problems and "axis not stated" in rows["c.npz"].problems[0]
+    assert rows["d.npz"].problems == [] and rows["d.npz"].label == "Double Cork 1080"

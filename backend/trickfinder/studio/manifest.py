@@ -28,7 +28,7 @@ import hashlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..taxonomy import HEADS, TrickComponents, compose_name, parse_call
+from ..taxonomy import HEADS, TrickComponents, check_label, compose_name, parse_call
 from .project import Project
 
 VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi"}
@@ -58,13 +58,21 @@ class ClipRow:
         return "pose" if self.path.suffix.lower() in POSE_EXTS else "video"
 
 
-def parse_label(text: str) -> TrickComponents | None | str:
-    """Correct answer -> components, None for a negative, or an error string."""
+def parse_label(text: str, given: set[str] | frozenset = frozenset()) -> TrickComponents | None | str:
+    """Correct answer -> components, None for a negative, or an error string.
+
+    A label the taxonomy can't represent exactly ("nosebutter 540", "double
+    1080" with no axis, "cork 450") is an error, not a best guess: training on
+    a silently changed label is worse than leaving the clip out. `given` names
+    component columns the manifest sets explicitly (they resolve assumptions)."""
     t = text.strip()
     if t.lower() in NEGATIVE_WORDS:
         return None
     if t.lower() in ("straight air", "straight", "air"):
         return TrickComponents().normalized()
+    issues = check_label(t, given)
+    if issues:
+        return f"can't use trick name {t!r}: " + "; ".join(issues)
     comps = parse_call(t)
     return comps if comps is not None else f"can't read trick name {t!r}"
 
@@ -98,7 +106,8 @@ def load_manifest(project: Project) -> list[ClipRow]:
             if not clip:
                 continue
             path = project.path(clip)
-            label = parse_label(r.get("trick") or "")
+            given = {c for c in COMPONENT_COLS if (r.get(c) or "").strip()}
+            label = parse_label(r.get("trick") or "", given)
             problems = []
             comps = None
             if isinstance(label, str):

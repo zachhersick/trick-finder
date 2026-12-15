@@ -13,50 +13,6 @@ export type Components = {
 
 export type Probs = Record<string, Record<string, number>>;
 
-export type Prediction = {
-  event_id?: string;
-  jump_prob?: number;
-  name: string;        // the call: a trick name, or "Jump" when the trick is unclear
-  guess?: string;      // best-guess trick name, always present
-  certain?: boolean;   // false = "Jump, trick unclear"
-  components: Components;
-  probs: Probs;
-  confidence: number;
-  spin_live: number;
-  predictor: string;
-};
-
-export type CallEvent = Prediction & {
-  type: "call";
-  event_id: string;
-  id: string;
-  frame: number;
-  air: [number, number];
-  t_start: number;
-  t_end: number;
-  video_id: string | null;
-  thumb: string | null;
-};
-
-export type StoredCall = {
-  id: string;
-  created_at: number;
-  source: string;
-  video_id: string | null;
-  t_start: number;
-  t_end: number;
-  name: string;
-  confidence: number;
-  components: Components;
-  probs: Probs;
-  predictor: string;
-  thumb: string | null;
-  certain: number | boolean | null;
-  guess: string | null;
-};
-
-export const isUnsure = (c: { certain?: number | boolean | null }) => c.certain === false || c.certain === 0;
-
 export type Video = {
   id: string;
   path: string;
@@ -117,10 +73,6 @@ export const api = {
     fd.append("title", file.name);
     return fetch("/api/videos", { method: "POST", body: fd }).then((r) => json<Video>(r));
   },
-  calls: () => fetch("/api/calls").then((r) => json<StoredCall[]>(r)),
-  deleteCall: (id: string) => fetch(`/api/calls/${id}`, { method: "DELETE" }).then((r) => json(r)),
-  callToClip: (id: string) =>
-    fetch(`/api/calls/${id}/to-clip`, { method: "POST" }).then((r) => json<{ id: string }>(r)),
   clips: (status?: string) =>
     fetch(`/api/clips${status ? `?status=${status}` : ""}`).then((r) => json<Clip[]>(r)),
   createClip: (body: { video_id: string; start: number; end: number; components: Partial<Components>; status?: "proposed" | "confirmed" }) =>

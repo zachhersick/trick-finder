@@ -4,33 +4,50 @@ Notes for AI agents and humans working on this repo. Read this before changing a
 
 ## What this is
 
-A system that watches a skier hit a jump (live stream, camera, or recorded video) and **calls the
-trick in real time**, the way a coverage predictor reads an NFL defense. During the air it shows a
-live read (rotation so far, likely grab). About 0.5 s after landing it locks in **exactly one call
-per jump** ("Japan 3", "Switch Double Cork 10 Mute") with per-component probabilities. Riding,
-standing around and rail/box jibs are **not** calls. Calls are logged to a run sheet. Clips can be
-sent to a label queue so the model keeps improving.
+A **personal, noncommercial side project** (Zach Hersick). Give it a video of a skier hitting a jump
+and it breaks the trick into **components** (takeoff, axis, inversions, spin, direction, grab,
+landing) and composes a name ("Japan 3", "Switch Double Cork 10 Mute"). It finds the person who
+actually jumps, detects the air from physics, and makes **exactly one call per jump** just after
+landing, with per-component probabilities. Riding, standing around and rail/box jibs are **not**
+calls. Clips go to a label queue so the model can be trained on real footage.
 
-**Target user:** broadcasters and ski-event companies. The trick name appears automatically as a
-lower-third graphic at the bottom of the video, in real time, during the clip.
+The long-term goal: upload a video of yourself skiing and get an accurate breakdown of the trick.
 
 Product decisions (from the user):
 - A plain jump is a trick ("Straight Air").
 - Rails and boxes count as "no trick" for now.
 - One call per jump, locked right after landing.
-- The athlete is chosen automatically as the person who actually jumps; an operator can click to override.
-- Training labels come from **spoken calls** (riders say the trick, then hit it).
-- **No copyrighted footage** without a licence (see Data policy).
+- The athlete is chosen automatically as the person who actually jumps; you can click to override.
+- **No copyrighted footage** without permission (see Data policy).
+- Not a broadcast product. The live camera/RTSP/WebSocket path, run sheet and "broadcasters"
+  framing were removed on 2026-12-14 (recoverable from the baseline commit `cc1572e`).
+
+## Current status (be honest about this, in code comments, docs and emails)
+
+- **Built and tested:** skier detection/tracking, pose, camera stabilisation, physics-based air
+  detection, one call per jump, the component taxonomy, a heuristic predictor, a small temporal
+  transformer with a training pipeline (local + Colab), the video player, labelling tools, the
+  permission-gated studio pipeline. Tests run on synthetic skiers and a handful of CC videos.
+- **Not demonstrated:** naming tricks accurately on real footage. The model has been trained mostly
+  on synthetic skiers. On real footage nearly every call reads "Jump, trick unclear". `models/` is
+  empty right now (no trained model in the repo). The eval ground truth (`data/eval/events.json`)
+  was made by an AI agent and has never had a human pass.
+- **Real labels:** a handful of clips from CC videos. The ones an AI read from still frames
+  (`origin = "visual"`) are `proposed`, not `confirmed`. Only clips a person confirmed count.
+- **SLVSH:** see "Training studio" and "Known taxonomy gaps" below. Analytics work for SLVSH
+  (games, lines, attempts, letters) is a separate thing: `slvsh-analytics/` is a proposal and does
+  not import from this package. This repo is public: SLVSH clips, models and SLVSH-derived data
+  (`slvsh-analytics/examples/svancer_koivisto.sql`) are git-ignored and must stay that way.
 
 ## Architecture
 
 ```
-source (file | webcam | RTSP/HTTP URL | synthetic demo); files analysed at <= 30 fps
+source: a recorded video file, analysed at <= 30 fps
   -> inference/frames.py   FrameProcessor -> FrameObs per frame:
        pose/estimator.py     YOLOX person detect + RTMPose Halpe-26 for the 4 largest people
        features/camera.py    background LK flow -> camera step (2x3) + shot-cut flag
        frames.appearance     clothing-colour histogram per person (re-identification)
-  -> inference/scene.py    SceneRunner (shared by live, recorded-video analysis AND eval):
+  -> inference/scene.py    SceneRunner (shared by recorded-video analysis AND eval):
        inference/tracking.py MultiTracker: everyone in frame, IoU + motion + jacket colour,
                              ids revived after shot cuts by appearance, helmet-cam bodies dropped
        one EventAnalyzer per track; the ATHLETE = the track that jumps
@@ -40,12 +57,12 @@ source (file | webcam | RTSP/HTTP URL | synthetic demo); files analysed at <= 30
        phases.py             evidence = ballistic hip arc (physics) or unmistakable aerial rotation
        idle/riding -> airborne -> landing (0.5 s hold) -> ONE decision -> riding
        decision = call | no_trick, gated by the predictor's jump_prob
-       heuristics.py         live partial reads + no-training fallback predictor
+       heuristics.py         in-air partial reads + no-training fallback predictor
        model_predictor.py    trained model (ONNX): is_jump gate + joint decoding
   -> taxonomy.py           components -> trick name
   -> analysis/jobs.py      recorded videos: cache once, replay the scene, write data/analysis/<id>.json
-  -> api/main.py           FastAPI REST + WebSocket /ws/session
-  -> web/                  React dashboard: Videos (scrubbable player), Live, Run sheet, Label
+  -> api/main.py           FastAPI REST
+  -> web/                  React dashboard: Videos (scrubbable player), Label
 ```
 
 ### Recorded videos: the player (v0.3)
@@ -53,21 +70,17 @@ source (file | webcam | RTSP/HTTP URL | synthetic demo); files analysed at <= 30
 scene. Re-runs with a different athlete reuse the cache and take seconds. The output is
 `data/analysis/<id>.json`:
 - per frame: the athlete's box and pose, and every track's box
-- one event per jump: `t0`, `t1`, `lock_t`, `name`, `guess`, `certain`, `track_id`, plus live `reads`
+- one event per jump: `t0`, `t1`, `lock_t`, `name`, `guess`, `certain`, `track_id`, plus in-air `reads`
 
 `views/PlayerView.tsx` uses a native `<video>` with an overlay canvas:
 - **Seeking:** scrub bar with trick markers; click or drag to seek
 - **Speed:** 0.25× to 2×
 - **Keys:** frame-step `,` `.`; previous/next trick `J` `L`; ±5 s with the arrow keys
-- **Lower third** (`components/LowerThird.tsx`): appears at `lock_t` and stays 3 s, or until the next trick starts
+- **Trick caption** (`components/LowerThird.tsx`): appears at `lock_t` and stays 3 s, or until the next trick starts
 
 Clicking a person sends `POST /api/videos/{id}/athlete {t,x,y}`, which locks that track. The lock
 persists until "Back to automatic", even while the person is out of shot. Player time also follows
 the video's `timeupdate`/`seeked` events, because requestAnimationFrame stops in background tabs.
-
-Live sources (camera/RTSP) stream JPEG frames instead. They get the same lower third, plus click-to-follow
-over the WebSocket (`{"action":"select","x","y"}`), and an optional **Record** that saves the feed as a
-stored video for scrubbing later.
 
 `inference/registry.py` picks the predictor: `models/trick_temporal.onnx` if its meta `version`,
 taxonomy and feature size match, else `HeuristicPredictor`. Partials always come from heuristics.
@@ -99,7 +112,7 @@ label swaps and shadows made it fire about 11 times per minute. v0.2 decides air
 A jump is always called, but the **trick name** is shown only when the predictor is sure enough
 (`Prediction.certain`: `confidence >= unsure_below`). Otherwise the call's `name` is `"Jump"`
 (`types.UNSURE_NAME`). `guess` always carries the best-guess trick, and `components`/`probs` keep
-the guess. The dashboard shows "Trick unclear. Best guess: …" with the parts greyed out. The run sheet
+the guess. The dashboard shows "Trick unclear. Best guess: …" with the parts greyed out. The `calls` table
 stores `certain` and `guess` (DB columns added by migration).
 
 The thresholds are calibrated on fresh synthetic tricks:
@@ -132,11 +145,29 @@ changes model output shapes. Retrain afterwards; `OnnxPredictor` refuses mismatc
 - If the predicted landing contradicts spin parity (the user's own example, "Japan 3 Switch"), the name keeps the suffix and the call gets the flag `landing_mismatch`. The dashboard shows it as "worth a second look".
 - Direction (left/right) is predicted but left out of names by default (`include_direction`).
 
+### Known taxonomy gaps (why most SLVSH labels can't be used yet)
+
+`taxonomy.check_label(text)` lists what `parse_call` would silently change in a written label, and
+`studio validate` rejects such rows. Run on the SLVSH game above, only ~4 of 21 distinct labels map
+cleanly. The gaps:
+- **No "unknown".** Every head except direction has a default, so "double 1080" (axis not given)
+  becomes a cork and a missing grab becomes "none".
+- **One grab only.** "Tail tap flat 5 mute" (tap + grab) can't be stored.
+- **No modifiers:** tail tap, nose drag, head down, tips down, mork, lead/same-hand variations
+  (lead Liu Kang, same nose), blender, swerve.
+- **Jumps only.** Butters (nosebutter 540), rails and gap labels have no representation.
+- **Spins are multiples of 180.** Cork 450-style off-axis tricks become spin 0.
+- **One trick per clip.** Lines are not modelled.
+Fixing this means nullable heads, a grab list, a modifier list and a feature type. That changes model
+output shapes, the synthetic generator and joint decoding, so it's its own piece of work.
+
 ## Data and licensing policy (do not weaken)
 
 - **Only footage we are allowed to use**: Creative Commons Attribution videos, the user's own
   footage, or footage the user has permission for. Do **not** add scrapers for SLVSH or other
-  copyrighted channels. The user's rule: *use nothing copyrighted; leave copyrighted things in the
+  copyrighted channels. SLVSH agreed by email (Dec 2026) to clips being used for this personal
+  project. That covers personal, noncommercial use only: SLVSH clips enter only through
+  the studio, with `permission.json` filled in from that email. Nothing public or commercial. The user's rule: *use nothing copyrighted; leave copyrighted things in the
   repo alone*. CC BY videos are allowed because their licence permits reuse with credit (the user
   confirmed this).
 - **`data/do_not_use.txt`** lists footage we have no rights to, one entry per line (`#` comments):
@@ -207,9 +238,10 @@ Training details:
 - **Test runs:** use `train --out <scratch folder>` so they can't overwrite `models/`.
 
 ### Training studio: licensed, annotated clips (`backend/trickfinder/studio/`)
-A standard ML pipeline for footage used **with written permission**, built for clips the user hopes
-to license from SLVSH. **No SLVSH footage has been downloaded or used.** The studio is scaffolding,
-tested only on a synthetic dataset.
+A standard ML pipeline for footage used **with written permission** (built with SLVSH clips in
+mind). The studio is tested only on a synthetic dataset. A 44-clip set from one SLVSH game
+(Svancer vs Koivisto) was prepared **outside this repo** (Google Drive, labels read from the game
+graphics with ChatGPT, every row `review_required`). It has not been through the studio.
 - **Project:** `datasets/<name>/` (git-ignored, separate from `data/`, never shown in the dashboard)
   holds `permission.json`, `config.json`, `manifest.csv` and/or `clips/<Trick name>/…` (video files
   or pose `.npz`), `work/` (stage outputs) and `runs/<id>/` (one per training run).
@@ -247,15 +279,14 @@ tested only on a synthetic dataset.
    - the player's **Make one-trick clips** (`split-video`), where the model's call is the proposed label.
 3. Dashboard → Label: confirm or fix each clip. Only `confirmed` clips are used for training.
 4. `trickfinder check-clips [--fix]`: every clip must hold exactly one jump.
-5. Run sheet → "Label" sends any call from a stored video into the queue, with the prediction pre-filled.
-6. Dashboard → Label → **New clip** (manual labelling, for footage without spoken calls): pick a
+5. Dashboard → Label → **New clip** (manual labelling, for footage without spoken calls): pick a
    video, mark start (`I`) a little before takeoff and landing (`O`) just after touchdown, set the
    components, save. Keys: `K` play/pause, `,` `.` step one frame, Shift for 10. Saved straight
    as `confirmed` (`origin = "manual"`, max 30 s) via `POST /api/clips`. Grey marks on the scrub
    bar show tricks already labelled in that video. Landing defaults to "Auto" (from spin parity);
    set it explicitly only when the skier actually lands differently.
 
-7. `trickfinder cut-clips` (ffmpeg from PATH or the `imageio-ffmpeg` package): writes each
+6. `trickfinder cut-clips` (ffmpeg from PATH or the `imageio-ffmpeg` package): writes each
    non-rejected clip to `data/clips/<clip id>.mp4` (exact-frame H.264 cut, no audio) plus
    `data/clips/index.csv` (trick name, status, source video, times, note, attribution). The DB
    keeps start/end in the source video as provenance; the Label queue plays the cut file when
@@ -297,8 +328,6 @@ ride, carve, stand (incl. turning around), butter (ground spin), rail/box jib (r
 pop, straight slide, drop off), and physically grounded rollers. Uses:
 - unit tests for the heuristic and phase detection
 - pretraining the temporal model (`trickfinder train --synthetic N`)
-- the dashboard's **Demo skier** source, which needs no camera. It bypasses pose estimation, so it
-  shows the call logic, not real-world pose accuracy.
 
 Synthetic accuracy does **not** mean real-world accuracy. Fine-tune with real confirmed clips.
 
@@ -355,34 +384,14 @@ npm --prefix web install; npm --prefix web run dev   # http://localhost:5173 (pr
 The first real-video session downloads RTMPose/YOLOX ONNX weights (~30 MB) from OpenMMLab and
 caches them.
 
-## WebSocket protocol (`/ws/session`), v0.3
-
-Client → `{"action":"start","source":{...}}`, `{"action":"stop"}`, `{"action":"select","x","y"}`
-(display pixels; follow that person), `{"action":"unlock"}`.
-Sources: `{"kind":"webcam","index","record"?}`, `{"kind":"url","url","record"?}`,
-`{"kind":"synthetic","calls":["japan three",...]}`. `{"kind":"video","id"}` still works, but the
-dashboard uses the analysis-job player for files instead.
-Extra server messages: `frame` also carries `athlete`, `locked` and `tracks: [{id, box}]`;
-`selected {track_id}`; `recorded {video}` when a recording is saved.
-Server → messages:
-- `meta`: fps, size, predictor
-- `frame`: JPEG data URL, pose scaled to the image, phase
-- `phase`: one of `idle | riding | airborne | landing`
-- `partial`: live read, with `event_id`
-- `call`: the one final call for an `event_id`; includes `id`, `t_start`, `t_end`, `thumb`, `components`, `probs`, `confidence`, `jump_prob`, `name` (trick or "Jump"), `guess`, `certain`
-- `no_trick`: the event was judged not a jump; not stored
-- `error`
-- `end`
-
-Frames may be dropped for slow clients; calls never are.
-
 ## Conventions
 
 - Python: type hints, numpy-first, no torch import on the serving path (inference uses onnxruntime).
 - Frontend: React + TypeScript, plain CSS in `web/src/styles.css`. Design tokens are at the top of that file.
   Visual language: snow surfaces, slate ink, one glacier-blue accent (`--accent`). Faint contour
   lines in the top bar are the only decoration. No gradients, glows or emoji.
-- Keep `AGENTS.md` updated when you change the taxonomy, protocol, data policy or commands.
+- Keep `AGENTS.md` updated when you change the taxonomy, API, data policy or commands.
+- CI (`.github/workflows/ci.yml`) runs `pytest` (backend + slvsh-analytics, CPU torch) and the web build on every PR. The repo is public: never commit footage, models or SLVSH-derived data.
 
 ## Roadmap
 
@@ -391,7 +400,6 @@ Frames may be dropped for slow clients; calls never are.
    (japan vs mute, tail vs blunt) stop depending on foot-axis extrapolation.
 3. 3D lifting (e.g. MotionBERT-style) for corks and direction, which 2D can't resolve.
 4. Camera-motion compensation (background optical flow) for takeoff stance and air detection on panning shots.
-5. Per-rider run sheet (multi-skier tracking exists since v0.3) and a contest scoring view.
-6. Real labelled data via the Colab spoken-call pipeline. Trick naming on real footage only becomes
+5. Real labelled data via the Colab spoken-call pipeline. Trick naming on real footage only becomes
    usable with a few hundred real clips; until then most real calls read "Jump, trick unclear".
-7. Broadcast outputs beyond the in-app player (OBS/vMix browser source, burned-in exports), if wanted.
+6. Taxonomy v2: unknown values, grab and modifier lists, feature type (see Known taxonomy gaps).

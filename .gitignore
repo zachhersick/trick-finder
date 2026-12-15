@@ -20,3 +20,18 @@ datasets/
 
 # TypeScript build info
 web/tsconfig.tsbuildinfo
+
+# Belt and braces: never commit footage, model weights, pose caches or SLVSH clips,
+# wherever they end up in the tree.
+*.mp4
+*.mov
+*.m4v
+*.mkv
+*.webm
+*.avi
+*.onnx
+*.pt
+*.npz
+*.zip
+slvsh_dataset/
+*slvsh*clips*/

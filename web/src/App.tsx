@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { LabelView } from "./views/LabelView";
-import { LiveView } from "./views/LiveView";
-import { RunSheet } from "./views/RunSheet";
 import { VideosView } from "./views/VideosView";
 
-type Tab = "videos" | "live" | "sheet" | "label";
+type Tab = "videos" | "label";
 const TABS: { key: Tab; label: string }[] = [
   { key: "videos", label: "Videos" },
-  { key: "live", label: "Live" },
-  { key: "sheet", label: "Run sheet" },
   { key: "label", label: "Label" },
 ];
 
@@ -18,14 +14,12 @@ export function App() {
   const [predictor, setPredictor] = useState<string | null>(null);
   const [nonCommercial, setNonCommercial] = useState(false);
   const [offline, setOffline] = useState(false);
-  const [sheetKey, setSheetKey] = useState(0);
   const [labelKey, setLabelKey] = useState(0);
 
   useEffect(() => {
     api.health().then((h) => { setPredictor(h.predictor); setNonCommercial(h.commercial_use === false); })
       .catch(() => setOffline(true));
   }, []);
-  const bumpSheet = useCallback(() => setSheetKey((k) => k + 1), []);
   const bumpLabel = useCallback(() => setLabelKey((k) => k + 1), []);
 
   return (
@@ -54,10 +48,7 @@ export function App() {
         </div>
       </header>
       <main>
-        {tab === "videos" && <VideosView onAnalysed={bumpSheet} />}
-        {/* Live stays mounted so a session keeps running while you check other tabs. */}
-        <div hidden={tab !== "live"}><LiveView onCall={bumpSheet} /></div>
-        {tab === "sheet" && <RunSheet refreshKey={sheetKey} onSentToLabel={bumpLabel} />}
+        {tab === "videos" && <VideosView onAnalysed={bumpLabel} />}
         {tab === "label" && <LabelView refreshKey={labelKey} />}
       </main>
     </div>

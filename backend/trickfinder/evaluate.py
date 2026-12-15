@@ -3,7 +3,7 @@
     trickfinder eval-video                 # all videos in data/eval/events.json
 
 Replays cached observations (`trickfinder cache-video`) through the same
-SceneRunner the live dashboard uses, then scores calls against the ground
+SceneRunner the video analysis uses, then scores calls against the ground
 truth: false calls per minute of non-trick footage, jump recall, how often a
 jump gets exactly one call, and exact-name accuracy.
 """

@@ -1,9 +1,9 @@
-"""Per-frame observations, shared by live sessions, caching and evaluation.
+"""Per-frame observations, shared by video analysis, caching and evaluation.
 
 A `FrameObs` holds everything the analysis needs from one video frame: every
 detected person (box + pose, up to K largest), the camera motion since the
-previous frame, and whether a shot cut happened. Live sessions compute it on
-the fly; `cache_video` stores it for a whole video so evaluation and
+previous frame, and whether a shot cut happened. Analysis computes it
+frame by frame; `cache_video` stores it for a whole video so evaluation and
 training can replay footage in seconds instead of re-running pose models.
 """
 

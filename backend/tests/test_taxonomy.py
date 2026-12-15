@@ -58,3 +58,38 @@ def test_unsure_prediction_is_called_jump_with_a_guess():
     assert sure.name == "Japan 3" and sure.to_dict()["certain"]
     d = unsure.to_dict()
     assert d["name"] == UNSURE_NAME and d["guess"] == "Japan 3" and not d["certain"]
+
+
+# Labels written on SLVSH-style game graphics. parse_call reads them leniently
+# (it's built for speech); check_label must report everything that would be
+# silently changed, so such labels never become training data as-is.
+@pytest.mark.parametrize("label,problem", [
+    ("nosebutter 540", "nosebutter"),               # a ground trick read as a 540 air
+    ("double 1080", "axis not stated"),             # would be assumed cork
+    ("switch double 900", "axis not stated"),
+    ("head down 540 japan", "head down"),           # would become a flat 540
+    ("switch cork 450", "450"),                     # would become spin 0
+    ("flat 720 nose drag", "drag"),                 # would become a nose grab
+    ("double backflip crotch grab", "crotch"),      # grab would be dropped
+    ("bio 900 lead liu kang", "lead liu kang"),
+    ("tail tap flat 540 mute", "more than one grab"),
+    ("gap jump", "gap"),
+    ("switch full", "full"),
+])
+def test_check_label_reports_what_parse_call_would_change(label, problem):
+    from trickfinder.taxonomy import check_label
+    assert any(problem in p for p in check_label(label)), check_label(label)
+
+
+@pytest.mark.parametrize("label", [
+    "switch bio 900 japan", "right 720 blunt", "bio 1080 safety", "switch right 720 safety",
+    "japan 3", "switch dub cork 10 japan", "double back flip", "cork 7 tail",
+])
+def test_check_label_accepts_labels_the_taxonomy_represents(label):
+    from trickfinder.taxonomy import check_label
+    assert check_label(label) == []
+
+
+def test_check_label_axis_given_elsewhere():
+    from trickfinder.taxonomy import check_label
+    assert check_label("double 1080", given={"axis"}) == []

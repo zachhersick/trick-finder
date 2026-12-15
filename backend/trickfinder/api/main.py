@@ -1,24 +1,21 @@
-"""HTTP + WebSocket API for the dashboard.
+"""HTTP API for the dashboard.
 
 Run:  uvicorn trickfinder.api.main:app --reload --port 8000
 """
 
 from __future__ import annotations
 
-import asyncio
 import shutil
-import threading
 from pathlib import Path
 
 import cv2
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from ..analysis.jobs import AnalysisJobs, analysis_path
 from ..inference.registry import load_predictor
-from ..inference.session import Session
 from ..labeling.cut import clip_path
 from ..store import Store, new_id
 from ..taxonomy import TrickComponents, compose_name, taxonomy_json
@@ -37,7 +34,7 @@ def health():
     meta = getattr(p, "meta", {}) or {}
     return {"ok": True, "predictor": getattr(p, "name", "heuristic"),
             # Models trained on licensed footage carry who granted it and whether
-            # commercial (broadcast) use is allowed.
+            # commercial use is allowed.
             "commercial_use": meta.get("commercial_use", True),
             "provenance": meta.get("provenance")}
 
@@ -260,63 +257,3 @@ def update_clip(cid: str, body: ClipUpdate):
     comps = TrickComponents.from_dict(body.components).normalized().to_dict() if body.components else None
     store.update_clip(cid, comps, body.status, body.start, body.end)
     return {"ok": True}
-
-
-# -- live session -----------------------------------------------------------------
-@app.websocket("/ws/session")
-async def ws_session(ws: WebSocket):
-    """Client sends {"action": "start", "source": {...}}; server streams events.
-
-    Send {"action": "stop"} (or close the socket) to end.
-    """
-    await ws.accept()
-    loop = asyncio.get_running_loop()
-    session: Session | None = None
-    queue: asyncio.Queue = asyncio.Queue(maxsize=64)
-
-    def worker(sess: Session):
-        try:
-            for event in sess.run():
-                if event["type"] == "frame" and queue.full():
-                    continue  # slow client: drop frames, never calls
-                asyncio.run_coroutine_threadsafe(queue.put(event), loop).result(timeout=10)
-        except TimeoutError:
-            sess.stop()  # client went away
-        except Exception as exc:  # surface errors to the dashboard
-            asyncio.run_coroutine_threadsafe(queue.put({"type": "error", "message": str(exc)}), loop)
-            asyncio.run_coroutine_threadsafe(queue.put({"type": "end"}), loop)
-
-    async def pump():
-        while True:
-            event = await queue.get()
-            await ws.send_json(event)
-            if event["type"] == "end":
-                return
-
-    pump_task = None
-    try:
-        while True:
-            msg = await ws.receive_json()
-            if msg.get("action") == "start":
-                if session:
-                    session.stop()
-                if pump_task:
-                    await pump_task
-                session = Session(msg.get("source") or {"kind": "synthetic"}, store)
-                threading.Thread(target=worker, args=(session,), daemon=True).start()
-                pump_task = asyncio.create_task(pump())
-            elif msg.get("action") == "stop" and session:
-                session.stop()
-            elif msg.get("action") == "select" and session:
-                # x, y arrive in display pixels; the session scales to frame pixels.
-                sc = getattr(session, "display_scale", 1.0) or 1.0
-                session.select(float(msg["x"]) / sc, float(msg["y"]) / sc)
-            elif msg.get("action") == "unlock" and session:
-                session.unlock()
-    except WebSocketDisconnect:
-        pass
-    finally:
-        if session:
-            session.stop()
-        if pump_task:
-            pump_task.cancel()

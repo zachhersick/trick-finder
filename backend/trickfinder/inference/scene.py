@@ -5,7 +5,7 @@ runs one EventAnalyzer per track. **The athlete is whoever actually jumps**:
 the track whose analyzer goes airborne. An operator can lock onto a person
 (`select_at`), after which only that person's jumps are called.
 
-Live sessions, recorded-video analysis and offline evaluation all go through
+Recorded-video analysis and offline evaluation both go through
 here, so they behave the same.
 """
 

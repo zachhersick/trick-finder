@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, fmtTime, videoUrl, type Clip, type Components, type Taxonomy, type Video } from "../api";
-import { titleCase } from "../components/CallPanel";
+import { titleCase } from "../format";
 
 type Filter = "proposed" | "confirmed" | "rejected";
 const FILTERS: { key: Filter; label: string }[] = [

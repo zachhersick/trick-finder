@@ -1,4 +1,4 @@
-// Broadcast lower-third: the trick name, bottom-left over the video.
+// Trick caption: the trick name, bottom-left over the video.
 // Appears when a jump's call locks (just after landing) and stays a few
 // seconds. Unsure calls read "Jump" with the best guess underneath.
 
