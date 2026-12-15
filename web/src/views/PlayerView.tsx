@@ -3,9 +3,9 @@ import {
   analysisApi, fmtTime, videoUrl,
   type AnalysisEvent, type AnalysisResult, type AnalysisState, type Video,
 } from "../api";
-import { axisLabel, titleCase } from "../components/CallPanel";
+import { axisLabel, titleCase } from "../format";
 import { LowerThird } from "../components/LowerThird";
-import { drawSkeleton } from "../components/Stage";
+import { drawSkeleton } from "../components/skeleton";
 import { TrickTimeline } from "../components/TrickTimeline";
 
 const SPEEDS = [0.25, 0.5, 1, 1.5, 2];

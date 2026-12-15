@@ -18,25 +18,6 @@ def test_taxonomy_and_compose():
     assert r["name"] == "Japan 3"
 
 
-def test_synthetic_session_streams_a_call():
-    with client.websocket_connect("/ws/session") as ws:
-        ws.send_json({"action": "start", "source": {"kind": "synthetic", "calls": ["seven"], "seed": 1}})
-        types, call = [], None
-        while True:
-            e = ws.receive_json()
-            types.append(e["type"])
-            if e["type"] == "call":
-                call = e
-            if e["type"] in ("end", "error"):
-                break
-    assert types[0] == "meta"
-    assert "frame" in types and "partial" in types
-    assert call is not None and call["components"]["spin"] == 720
-    calls = client.get("/api/calls").json()
-    assert any(c["id"] == call["id"] for c in calls)
-    assert client.get(call["thumb"]).status_code == 200
-
-
 def test_clip_label_flow():
     from trickfinder.api.main import store
     vid = store.add_video("nowhere.mp4", title="t")

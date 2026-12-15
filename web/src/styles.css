@@ -96,86 +96,18 @@ input[type="text"]:focus, select:focus, .btn:focus-visible, button:focus-visible
 .segmented button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(22, 32, 42, 0.12); font-weight: 500; }
 .segmented button:disabled:not(.on) { opacity: 0.5; cursor: default; }
 
-/* ---------- live ---------- */
+/* ---------- shared layout ---------- */
 .live { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
-.source-bar { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
-.source-input { flex: 1; display: flex; gap: 8px; min-width: 0; }
-.source-input > input, .source-input > select { flex: 1; }
 
 .stage {
   position: relative; aspect-ratio: 16 / 9; width: 100%;
   background: var(--stage); border-radius: var(--radius); overflow: hidden;
 }
 .stage canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
-.stage-empty {
-  position: absolute; inset: 0; display: grid; place-items: center; padding: 32px; text-align: center;
-  color: #a9b6c2; font-size: 14px;
-}
-.phase-chip {
-  position: absolute; top: 12px; left: 12px;
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 4px 10px; border-radius: 999px;
-  background: rgba(15, 23, 32, 0.72); color: #e6edf3; font-size: 12px; font-weight: 500;
-}
-.phase-chip .dot { width: 7px; height: 7px; border-radius: 50%; background: #66727e; }
-.phase-riding .dot { background: #e6edf3; }
-.phase-air .dot { background: var(--ice); }
-.phase-air { color: var(--ice); }
 
-.timeline { margin-top: 12px; }
-.timeline .track {
-  position: relative; height: 40px; background: var(--surface);
-  border: 1px solid var(--line); border-radius: 6px; overflow: hidden;
-}
-.timeline .air {
-  position: absolute; top: 6px; bottom: 6px; min-width: 4px;
-  background: var(--accent-soft); border-left: 2px solid var(--accent); border-radius: 2px;
-}
-.timeline .air span {
-  position: absolute; left: 6px; top: 50%; transform: translateY(-50%);
-  font-size: 11px; font-weight: 500; white-space: nowrap; color: var(--accent);
-}
-.timeline .playhead { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--ink); transition: transform 0.1s linear; }
-.timeline .playhead.air-now { background: var(--accent); }
-.timeline .scale { display: flex; justify-content: space-between; font-size: 11px; margin-top: 4px; }
-.note { margin-top: 10px; max-width: 70ch; }
-
-.live-rail { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 80px; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
 .panel-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
-
-.call-panel { min-height: 360px; }
-.call-empty { color: var(--muted); margin: 32px 0; }
-.call-name { font-size: 30px; line-height: 1.15; font-weight: 600; letter-spacing: -0.015em; }
-.call-name.is-live { color: var(--accent); }
-.confidence, .live-spin { display: flex; gap: 8px; align-items: baseline; margin-top: 6px; }
-.confidence .num, .live-spin .num { font-size: 15px; }
-.flag { margin: 12px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); font-size: 12px; }
-
-.spin-strip { margin-top: 20px; }
-.spin-head { display: flex; justify-content: space-between; margin-bottom: 6px; }
-.label, .comp-row dt { font-size: 12px; color: var(--muted); }
-.spin-cells { display: grid; grid-template-columns: repeat(9, 1fr); gap: 3px; height: 56px; }
-.spin-cell { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 3px; }
-.spin-cell .bar { flex: 1; background: #d5dee6; border-radius: 2px 2px 0 0; transform-origin: bottom; transition: transform 0.15s ease-out; }
-.spin-cell.on .bar { background: var(--accent); }
-.spin-cell .tick { font: 10px var(--mono); color: var(--muted); text-align: center; }
-.spin-cell.on .tick { color: var(--ink); }
-
-.components { margin: 16px 0 0; display: grid; gap: 10px; }
-.comp-row { display: grid; grid-template-columns: 64px 1fr; align-items: center; }
-.comp-row dd { margin: 0; display: grid; grid-template-columns: 1fr 72px; align-items: center; gap: 10px; font-weight: 500; }
-.meter { height: 4px; background: #e8edf1; border-radius: 2px; overflow: hidden; }
-.meter span { display: block; height: 100%; background: var(--ink-2); }
-
-.session-calls { list-style: none; margin: 0; padding: 0; }
-.session-calls li {
-  display: grid; grid-template-columns: 1fr auto 44px; gap: 12px; padding: 8px 0;
-  border-top: 1px solid var(--line); font-size: 13px;
-}
-.session-calls li:first-child { border-top: 0; }
-.session-calls .name { font-weight: 500; }
-.session-calls .num:last-child { text-align: right; }
+.label { font-size: 12px; color: var(--muted); }
 
 /* ---------- pages ---------- */
 .page-head { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 20px; gap: 16px; }
@@ -249,16 +181,6 @@ kbd {
 .new-clip-side .notice, .new-clip-side .error { margin: 12px 0 0; }
 @media (max-width: 1080px) { .new-clip { grid-template-columns: 1fr; } .new-clip-side { position: static; } }
 
-/* ---------- unsure calls: "Jump, trick unclear" ---------- */
-.unsure-note { margin: 6px 0 0; color: var(--ink-2); font-size: 13px; }
-.unsure-note strong { font-weight: 500; }
-.is-guess .spin-cell.on .bar { background: #9fb3c4; }
-.is-guess .comp-row dd span:first-child { color: var(--ink-2); font-weight: 400; }
-.is-guess .meter span { background: #b3c0cb; }
-.guess-label { margin: 20px 0 -12px; font-size: 12px; color: var(--muted); }
-.sheet .guess { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
-.sheet .is-unsure .part { color: var(--muted); }
-
 /* ---------- Videos tab: list + player ---------- */
 .videos-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; align-items: start; }
 .video-list { display: grid; gap: 8px; position: sticky; top: 80px; }
@@ -325,7 +247,7 @@ kbd {
 .scrub-head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink); pointer-events: none; }
 .scrub-times { display: flex; justify-content: space-between; margin-top: 4px; }
 
-/* ---------- broadcast lower third ---------- */
+/* ---------- trick caption (lower third) ---------- */
 .lower-third {
   position: absolute; left: 4%; bottom: 7%; display: flex; align-items: stretch; max-width: 70%;
   opacity: 0; transform: translateY(8px); transition: opacity 0.25s ease-out, transform 0.25s ease-out;

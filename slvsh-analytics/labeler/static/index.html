@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SLVSH labeler</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg viewBox="0 0 32 20" width="30" height="19" aria-hidden="true">
+      <path d="M1 19 L10 5 L15 11 L20 2 L31 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+    </svg>
+    <span>SLVSH labeler</span>
+  </div>
+  <label class="picker">
+    <span class="muted small">Video</span>
+    <select id="videoSelect"></select>
+  </label>
+  <div id="gameInfo" class="small muted"></div>
+  <button id="helpBtn" class="ghost">Keys</button>
+</header>
+
+<main>
+  <!-- New game: shown when the picked video has no game yet -->
+  <section id="newGame" class="panel" hidden>
+    <h2>New game for <span id="newGameFile" class="num"></span></h2>
+    <form id="newGameForm" class="grid-form">
+      <label>Title <input name="title" placeholder="Skier A vs Skier B" required></label>
+      <label>Skier 1 <input name="skier1" required></label>
+      <label>Skier 2 <input name="skier2" required></label>
+      <label>YouTube id <input name="youtube_id" placeholder="optional, for timestamp links"></label>
+      <label>Frame rate <input name="fps" type="number" step="0.01" value="29.97"></label>
+      <label>Crop overlay (bottom %) <input name="crop_bottom" type="number" min="0" max="60" step="1" value="0"></label>
+      <button class="primary" type="submit">Create game</button>
+    </form>
+    <p class="muted small">Footage stays on this computer. The crop removes the overlay text band from cut clips so the model never sees the answer.</p>
+  </section>
+
+  <section id="workspace" hidden>
+    <div class="work">
+      <!-- Left: video -->
+      <div class="left">
+        <div class="stage">
+          <video id="video" preload="auto" playsinline></video>
+          <div id="cropBand" class="crop-band"></div>
+          <div id="toast" class="toast" hidden></div>
+        </div>
+        <div id="scrub" class="scrub">
+          <div id="segs"></div>
+          <div id="markRange" class="mark-range" hidden></div>
+          <div id="playhead" class="playhead"></div>
+        </div>
+        <div class="transport">
+          <button id="playBtn" title="Space">Play</button>
+          <span id="timeNow" class="num">0:00.00</span>
+          <span class="muted num" id="timeDur"></span>
+          <span class="sep"></span>
+          <span class="muted small">Speed</span>
+          <span id="speed" class="num">1×</span>
+          <span class="sep"></span>
+          <span class="small">In <b id="inT" class="num">–</b></span>
+          <span class="small">Out <b id="outT" class="num">–</b></span>
+          <span class="sep"></span>
+          <label class="small">Crop % <input id="cropInput" type="number" min="0" max="60" step="1" class="tiny"></label>
+        </div>
+      </div>
+
+      <!-- Right: the label form -->
+      <form id="labelForm" class="panel form" autocomplete="off">
+        <div class="form-head">
+          <h2 id="formTitle">New label</h2>
+          <button type="button" id="cancelEdit" class="ghost small" hidden>Cancel edit</button>
+        </div>
+        <div class="row3">
+          <label>Round <input id="fRound" type="number" min="1" value="1"></label>
+          <label>Position <input id="fPos" type="number" min="1" value="1"></label>
+          <label>Try <input id="fTry" type="number" min="1" value="1"></label>
+        </div>
+        <div class="seg-group" id="fSeat"></div>
+        <div class="seg-group" id="fRole">
+          <button type="button" data-v="set">Set <kbd>S</kbd></button>
+          <button type="button" data-v="match">Match <kbd>M</kbd></button>
+          <button type="button" data-v="revenge">Revenge <kbd>R</kbd></button>
+        </div>
+        <label class="wide">Trick (as set) <kbd>T</kbd>
+          <input id="fTrick" list="trickList" placeholder="e.g. SW DUB 10 JAPAN">
+        </label>
+        <datalist id="trickList"></datalist>
+        <p id="setHint" class="hint small"></p>
+        <fieldset class="comps">
+          <legend class="small muted">Components (blank = not stated)</legend>
+          <label>Saved as <input id="cName"></label>
+          <div class="row3">
+            <label>Feature
+              <select id="cFeature"><option value="">?</option><option>jump</option><option>rail</option><option>butter</option><option>other</option></select>
+            </label>
+            <label>Takeoff
+              <select id="cTakeoff"><option value="">?</option><option>forward</option><option>switch</option></select>
+            </label>
+            <label>Direction
+              <select id="cDirection"><option value="">?</option><option>left</option><option>right</option></select>
+            </label>
+          </div>
+          <div class="row3">
+            <label>Spin ° <input id="cSpin" type="number" min="0" step="90"></label>
+            <label>Axis <input id="cAxis" list="axisList"></label>
+            <label>Inversions <input id="cInv" type="number" min="0" max="4"></label>
+          </div>
+          <datalist id="axisList"><option>flat</option><option>cork</option><option>bio</option><option>rodeo</option><option>misty</option><option>mork</option><option>backflip</option><option>frontflip</option></datalist>
+          <label>Grabs <input id="cGrabs" placeholder="japan; lead liu kang"></label>
+          <label>Modifiers <input id="cMods" placeholder="tail tap, head down"></label>
+          <p id="unplaced" class="hint small warn-text"></p>
+        </fieldset>
+        <label class="wide">Performed something else? <input id="fPerformed" placeholder="leave blank if it was the set trick (or unknown when rejected)"></label>
+        <label class="wide">Notes <input id="fNotes"></label>
+        <div class="actions">
+          <button type="button" class="accept" id="saveAccept">Accepted <kbd>A</kbd></button>
+          <button type="button" class="reject" id="saveReject">Rejected <kbd>X</kbd></button>
+        </div>
+        <p id="formError" class="error small"></p>
+      </form>
+    </div>
+
+    <!-- Labelled tricks -->
+    <section class="panel">
+      <div class="table-head">
+        <h2>Labelled tricks <span id="rowCount" class="muted"></span></h2>
+        <div class="seg-group small" id="filter">
+          <button type="button" data-v="all" class="on">All</button>
+          <button type="button" data-v="review">Accepted, not reviewed</button>
+          <button type="button" data-v="train">For training</button>
+        </div>
+        <div class="table-actions">
+          <button type="button" id="reviewAllBtn" class="ghost small">Mark shown reviewed</button>
+          <button type="button" id="cutBtn">Cut clips</button>
+          <button type="button" id="exportBtn">Export manifest</button>
+        </div>
+      </div>
+      <p id="trainMsg" class="small muted"></p>
+      <table class="rows">
+        <thead><tr>
+          <th>Rd</th><th>Pos</th><th>Skier</th><th>Role</th><th>Set trick</th><th>Performed</th><th>Result</th>
+          <th class="num">In</th><th class="num">Out</th><th>Reviewed</th><th>Train</th><th>TrickFinder</th><th></th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </section>
+
+    <!-- Game events -->
+    <section class="panel">
+      <div class="table-head">
+        <h2>Letters and dog's lives <span class="muted small">(at the current video time)</span></h2>
+        <div class="table-actions" id="eventBtns"></div>
+      </div>
+      <ul id="events" class="events small"></ul>
+    </section>
+  </section>
+</main>
+
+<dialog id="help">
+  <h2>Keys</h2>
+  <table class="keys small">
+    <tr><td><kbd>Space</kbd></td><td>Play / pause</td></tr>
+    <tr><td><kbd>,</kbd> <kbd>.</kbd></td><td>One frame back / forward (Shift: 10)</td></tr>
+    <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>2 s back / forward</td></tr>
+    <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>Slower / faster</td></tr>
+    <tr><td><kbd>I</kbd> <kbd>O</kbd></td><td>Mark in (just before takeoff) / out (just after landing)</td></tr>
+    <tr><td><kbd>1</kbd> <kbd>2</kbd></td><td>Skier</td></tr>
+    <tr><td><kbd>S</kbd> <kbd>M</kbd> <kbd>R</kbd></td><td>Set / match / revenge</td></tr>
+    <tr><td><kbd>T</kbd></td><td>Type the trick (Enter or Esc to leave the box)</td></tr>
+    <tr><td><kbd>A</kbd> <kbd>X</kbd></td><td>Save as accepted / rejected</td></tr>
+    <tr><td><kbd>P</kbd></td><td>Next trick in the same line (same skier and role)</td></tr>
+    <tr><td><kbd>N</kbd></td><td>Next round</td></tr>
+    <tr><td><kbd>J</kbd> <kbd>L</kbd></td><td>Jump to the previous / next labelled trick</td></tr>
+  </table>
+  <p class="small muted">After a set is saved the form moves to the other skier's match, with the set trick filled in.</p>
+  <form method="dialog"><button class="primary">Close</button></form>
+</dialog>
+
+<script src="/app.js"></script>
+</body>
+</html>

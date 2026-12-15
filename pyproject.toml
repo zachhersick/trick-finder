@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "trickfinder"
 version = "0.1.0"
-description = "Real-time freeski trick recognition from video"
+description = "Freeski trick recognition from video (personal, noncommercial project)"
 requires-python = ">=3.10"
 dependencies = [
   "numpy>=1.26",
@@ -31,4 +31,4 @@ trickfinder = "trickfinder.cli:main"
 where = ["backend"]
 
 [tool.pytest.ini_options]
-testpaths = ["backend/tests"]
+testpaths = ["backend/tests", "slvsh-analytics/tests"]

@@ -195,7 +195,7 @@ def main(argv: list[str] | None = None) -> None:
               **({"out_dir": a.out} if a.out else {}))
 
     elif a.cmd == "eval-synthetic":
-        # Full live path on synthetic footage: events, one call per jump, gate.
+        # Full event path on synthetic footage: events, one call per jump, gate.
         import collections
         import numpy as np
         from .inference.events import EventAnalyzer
