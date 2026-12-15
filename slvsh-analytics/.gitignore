@@ -5,3 +5,6 @@ manifest.csv
 # SLVSH-derived data (real games built from their videos) stays local until SLVSH
 # agrees to share it. Footage is never committed anywhere in this repo.
 examples/svancer_koivisto.sql
+
+# Labeler working data: the database, game videos, cut clips and exported manifest.
+local/

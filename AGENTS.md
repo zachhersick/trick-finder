@@ -38,6 +38,10 @@ Product decisions (from the user):
   (games, lines, attempts, letters) is a separate thing: `slvsh-analytics/` is a proposal and does
   not import from this package. This repo is public: SLVSH clips, models and SLVSH-derived data
   (`slvsh-analytics/examples/svancer_koivisto.sql`) are git-ignored and must stay that way.
+  `slvsh-analytics/labeler/` is a local labeling dashboard for SLVSH games (stdlib server + vanilla JS,
+  writes the analytics schema). Its database, videos, cut clips and manifest live in
+  `slvsh-analytics/local/` (git-ignored). Clips it exports reach TrickFinder only through the studio
+  permission gate.
 
 ## Architecture
 
